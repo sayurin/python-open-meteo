@@ -20,7 +20,6 @@ from .models import (
     HourlyParameters,
     PrecipitationUnit,
     TemperatureUnit,
-    TimeFormat,
     WindSpeedUnit,
 )
 
@@ -112,7 +111,6 @@ class OpenMeteo:
         past_days: int = 0,
         precipitation_unit: PrecipitationUnit = PrecipitationUnit.MILLIMETERS,
         temperature_unit: TemperatureUnit = TemperatureUnit.CELSIUS,
-        timeformat: TimeFormat = TimeFormat.ISO_8601,
         wind_speed_unit: WindSpeedUnit = WindSpeedUnit.KILOMETERS_PER_HOUR,
     ) -> Forecast:
         """Get weather forecast.
@@ -128,7 +126,6 @@ class OpenMeteo:
                 returned (0-2).
             precipitation_unit: Precipitation unit.
             temperature_unit: Temperature unit.
-            timeformat: Timeformat.
             timezone: All timestamps are returned as local-time and data is
                 returned starting at 0:00 local-time.
             wind_speed_unit: Wind speed unit.
@@ -147,7 +144,7 @@ class OpenMeteo:
             past_days=past_days,
             precipitation_unit=precipitation_unit,
             temperature_unit=temperature_unit,
-            timeformat=timeformat,
+            timeformat="unixtime",
             timezone=timezone,
             windspeed_unit=wind_speed_unit,
         )
@@ -164,7 +161,6 @@ class OpenMeteo:
         current: list[AirQualityParameters] | None = None,
         hourly: list[AirQualityParameters] | None = None,
         past_days: int = 0,
-        timeformat: TimeFormat = TimeFormat.ISO_8601,
     ) -> AirQuality:
         """Get air-quality forecast.
 
@@ -177,7 +173,6 @@ class OpenMeteo:
             hourly: A list of air quality variables to query for.
             past_days: If set, yesterdays or the day before yesterdays are also
                 returned (0-2).
-            timeformat: Timeformat.
             timezone: All timestamps are returned as local-time and data is
                 returned starting at 0:00 local-time.
 
@@ -192,7 +187,7 @@ class OpenMeteo:
             latitude=latitude,
             longitude=longitude,
             past_days=past_days,
-            timeformat=timeformat,
+            timeformat="unixtime",
             timezone=timezone,
         )
         data = await self._request(url=url)

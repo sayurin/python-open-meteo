@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime, timedelta, timezone
 from enum import StrEnum, auto
 
 from mashumaro import field_options
@@ -32,13 +32,6 @@ class PrecipitationUnit(StrEnum):
 
     MILLIMETERS = "mm"
     INCHES = "in"
-
-
-class TimeFormat(StrEnum):
-    """Enum to represent the time formats available."""
-
-    ISO_8601 = "iso8601"
-    UNIXTIME = "unixtime"
 
 
 class HourlyParameters(StrEnum):
@@ -170,11 +163,23 @@ class DailyParameters(StrEnum):
     WIND_SPEED_10M_MAX = "windspeed_10m_max"
 
 
+def _dt_from_ts(t: int) -> datetime:
+    return datetime.fromtimestamp(t, tz=timezone.utc)
+
+
+def _dt_list_from_ts(ts: list[int]) -> list[datetime]:
+    return [_dt_from_ts(t) for t in ts]
+
+
+def _tz_from_offset(seconds: int) -> timezone:
+    return timezone(timedelta(seconds=seconds))
+
+
 @dataclass
 class HourlyForecast(DataClassORJSONMixin):
     """Hourly weather data."""
 
-    time: list[datetime]
+    time: list[datetime] = field(metadata=field_options(deserialize=_dt_list_from_ts))
     apparent_temperature: list[float] | None = field(default=None)
     cloud_cover_high: list[int] | None = field(
         default=None, metadata=field_options(alias="cloudcover_high")
@@ -252,14 +257,18 @@ class HourlyForecast(DataClassORJSONMixin):
 class DailyForecast(DataClassORJSONMixin):
     """Daily weather data."""
 
-    time: list[date]
+    time: list[datetime] = field(metadata=field_options(deserialize=_dt_list_from_ts))
     apparent_temperature_max: list[float] | None = field(default=None)
     apparent_temperature_min: list[float] | None = field(default=None)
     precipitation_hours: list[int] | None = field(default=None)
     precipitation_sum: list[float] | None = field(default=None)
     shortwave_radiation_sum: list[float] | None = field(default=None)
-    sunrise: list[datetime] | None = field(default=None)
-    sunset: list[datetime] | None = field(default=None)
+    sunrise: list[datetime] | None = field(
+        default=None, metadata=field_options(deserialize=_dt_list_from_ts)
+    )
+    sunset: list[datetime] | None = field(
+        default=None, metadata=field_options(deserialize=_dt_list_from_ts)
+    )
     temperature_2m_max: list[float] | None = field(default=None)
     temperature_2m_min: list[float] | None = field(default=None)
     weathercode: list[int] | None = field(default=None)
@@ -318,7 +327,7 @@ class HourlyForecastUnits(DataClassORJSONMixin):
     soil_temperature_54cm: str | None = field(default=None)
     soil_temperature_6cm: str | None = field(default=None)
     temperature_2m: str | None = field(default=None)
-    time: TimeFormat | None = field(default=None)
+    time: str | None = field(default=None)
     vapor_pressure_deficit: str | None = field(default=None)
     weather_code: str | None = field(
         default=None, metadata=field_options(alias="weathercode")
@@ -356,7 +365,7 @@ class HourlyForecastUnits(DataClassORJSONMixin):
 class CurrentWeather(DataClassORJSONMixin):
     """Current weather data."""
 
-    time: datetime
+    time: datetime = field(metadata=field_options(deserialize=_dt_from_ts))
     temperature: float
     wind_speed: float = field(metadata=field_options(alias="windspeed"))
     wind_direction: int = field(metadata=field_options(alias="winddirection"))
@@ -372,11 +381,11 @@ class DailyForecastUnits(DataClassORJSONMixin):
     precipitation_hours: str | None = field(default=None)
     precipitation_sum: str | None = field(default=None)
     shortwave_radiation_sum: str | None = field(default=None)
-    sunrise: TimeFormat | None = field(default=None)
-    sunset: TimeFormat | None = field(default=None)
+    sunrise: str | None = field(default=None)
+    sunset: str | None = field(default=None)
     temperature_2m_max: str | None = field(default=None)
     temperature_2m_min: str | None = field(default=None)
-    time: TimeFormat | None = field(default=None)
+    time: str | None = field(default=None)
     weather_code: str | None = field(
         default=None, metadata=field_options(alias="weathercode")
     )
@@ -400,12 +409,29 @@ class Forecast(DataClassORJSONMixin):
     generation_time_ms: float = field(metadata=field_options(alias="generationtime_ms"))
     latitude: float
     longitude: float
-    utc_offset_seconds: int
+    tz: timezone = field(
+        metadata=field_options(alias="utc_offset_seconds", deserialize=_tz_from_offset)
+    )
     current_weather: CurrentWeather | None = field(default=None)
     daily_units: DailyForecastUnits | None = field(default=None)
     daily: DailyForecast | None = field(default=None)
     hourly_units: HourlyForecastUnits | None = field(default=None)
     hourly: HourlyForecast | None = field(default=None)
+
+    @classmethod
+    def __post_deserialize__(cls, obj: Forecast) -> Forecast:
+        """Convert all datetime fields to the location timezone."""
+        if obj.current_weather is not None:
+            obj.current_weather.time = obj.current_weather.time.astimezone(obj.tz)
+        if obj.hourly is not None:
+            obj.hourly.time = [dt.astimezone(obj.tz) for dt in obj.hourly.time]
+        if obj.daily is not None:
+            obj.daily.time = [dt.astimezone(obj.tz) for dt in obj.daily.time]
+            if obj.daily.sunrise is not None:
+                obj.daily.sunrise = [dt.astimezone(obj.tz) for dt in obj.daily.sunrise]
+            if obj.daily.sunset is not None:
+                obj.daily.sunset = [dt.astimezone(obj.tz) for dt in obj.daily.sunset]
+        return obj
 
 
 class AirQualityParameters(StrEnum):
@@ -480,7 +506,7 @@ class AirQualityParameters(StrEnum):
 class CurrentAirQuality(DataClassORJSONMixin):
     """Current air quality data."""
 
-    time: datetime
+    time: datetime = field(metadata=field_options(deserialize=_dt_from_ts))
     interval: int
     european_aqi: int | None = None
     us_aqi: int | None = None
@@ -507,7 +533,7 @@ class CurrentAirQuality(DataClassORJSONMixin):
 class HourlyAirQuality(DataClassORJSONMixin):
     """Current air quality data."""
 
-    time: list[datetime]
+    time: list[datetime] = field(metadata=field_options(deserialize=_dt_list_from_ts))
     european_aqi: list[int | None] | None = None
     us_aqi: list[int | None] | None = None
     pm2_5: list[float | None] | None = None
@@ -590,11 +616,22 @@ class AirQuality(DataClassORJSONMixin):
     generation_time_ms: float = field(metadata=field_options(alias="generationtime_ms"))
     latitude: float
     longitude: float
-    utc_offset_seconds: int
+    tz: timezone = field(
+        metadata=field_options(alias="utc_offset_seconds", deserialize=_tz_from_offset)
+    )
     current_units: CurrentAirQualityUnits | None = field(default=None)
     current: CurrentAirQuality | None = field(default=None)
     hourly_units: HourlyAirQualityUnits | None = field(default=None)
     hourly: HourlyAirQuality | None = field(default=None)
+
+    @classmethod
+    def __post_deserialize__(cls, obj: AirQuality) -> AirQuality:
+        """Convert all datetime fields to the location timezone."""
+        if obj.current is not None:
+            obj.current.time = obj.current.time.astimezone(obj.tz)
+        if obj.hourly is not None:
+            obj.hourly.time = [dt.astimezone(obj.tz) for dt in obj.hourly.time]
+        return obj
 
 
 @dataclass

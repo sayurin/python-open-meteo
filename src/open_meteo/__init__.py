@@ -20,7 +20,6 @@ from .models import (
     HourlyParameters,
     PrecipitationUnit,
     TemperatureUnit,
-    TimeFormat,
     WindSpeedUnit,
 )
 from .open_meteo import OpenMeteo
@@ -47,6 +46,5 @@ __all__ = [
     "OpenMeteoError",
     "PrecipitationUnit",
     "TemperatureUnit",
-    "TimeFormat",
     "WindSpeedUnit",
 ]
